@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PCDAI 採点ツール</title>
+<meta name="claude:search" content="小児クローン病の活動性スコア（PCDAI）を、項目ごとにタップして合計点と重症度（寛解・軽症・中等症/重症）を自動計算するWebアプリ。スマホ向けの大きなボタンと下部固定の合計表示。別名: Pediatric Crohn's Disease Activity Index 計算機。">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2330;--sub:#667085;--line:#e3e6ec;--acc:#2563eb;--accbg:#e8f0fe;--ok:#16a34a;--mid:#d97706;--bad:#dc2626}
+@media(prefers-color-scheme:dark){:root{--bg:#10141b;--card:#1a212c;--ink:#e8ecf3;--sub:#98a2b3;--line:#2b3442;--acc:#6ea0ff;--accbg:#1d2c4d;--ok:#4ade80;--mid:#fbbf24;--bad:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;padding-bottom:140px}
+header{padding:18px 16px 6px;max-width:720px;margin:0 auto}
+h1{font-size:20px;margin:0}
+header p{margin:4px 0 0;color:var(--sub);font-size:13px}
+main{max-width:720px;margin:0 auto;padding:8px 12px}
+h2{font-size:13px;color:var(--sub);margin:18px 4px 6px;letter-spacing:.05em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.card h3{font-size:15px;margin:0 0 8px;display:flex;justify-content:space-between;gap:8px}
+.card h3 small{color:var(--sub);font-weight:400;font-size:12px}
+.opts{display:grid;gap:6px}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;width:100%;padding:12px 12px;min-height:48px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font:inherit;font-size:15px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.opt b{flex:none;min-width:34px;text-align:center;font-size:14px;padding:2px 8px;border-radius:99px;background:var(--bg);color:var(--sub)}
+.opt.on{border-color:var(--acc);background:var(--accbg)}
+.opt.on b{background:var(--acc);color:#fff}
+.seg{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.seg button{flex:1;min-width:calc(50% - 6px);padding:9px 6px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;font:inherit;font-size:13px;cursor:pointer}
+.seg button.on{border-color:var(--acc);background:var(--accbg);font-weight:600}
+.num{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px;color:var(--sub)}
+.num input{width:110px;padding:9px 10px;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
+.chk{display:flex;align-items:center;gap:10px;padding:11px 10px;min-height:46px;border:1.5px solid var(--line);border-radius:10px;margin-bottom:6px;cursor:pointer;font-size:15px}
+.chk.on{border-color:var(--acc);background:var(--accbg)}
+.chk i{width:22px;height:22px;border-radius:6px;border:2px solid var(--sub);flex:none;display:grid;place-items:center;font-style:normal;font-size:14px;color:#fff}
+.chk.on i{background:var(--acc);border-color:var(--acc)}
+.note{font-size:12px;color:var(--sub);margin:6px 4px}
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px rgba(0,0,0,.08)}
+#bar .in{max-width:720px;margin:0 auto;display:flex;align-items:center;gap:14px}
+#tot{font-size:40px;font-weight:700;line-height:1;min-width:84px;font-variant-numeric:tabular-nums}
+#tot small{font-size:14px;color:var(--sub);font-weight:400}
+#sev{font-size:18px;font-weight:700}
+#prog{font-size:12px;color:var(--sub)}
+#rst{margin-left:auto;padding:10px 14px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font:inherit;font-size:14px;cursor:pointer}
+.lv0{color:var(--ok)}.lv1{color:var(--mid)}.lv2{color:var(--bad)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+<h1>PCDAI 採点ツール</h1>
+<p>Pediatric Crohn's Disease Activity Index（小児クローン病治療指針 2019 表1）</p>
+</header>
+<main id="app"></main>
+<div id="bar"><div class="in">
+<div id="tot">0<small> 点</small></div>
+<div><div id="sev">—</div><div id="prog"></div></div>
+<button id="rst">リセット</button>
+</div></div>
+
+<script>
+const $=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
+const S={lv:{},grp:'u10',hmode:'dx',scale:'print',extra:[0,0,0,0,0]};
+const GRP={u10:['10歳未満 男女',33,28],f:['11〜19歳 女子',34,29],m1:['11〜14歳 男子',35,30],m2:['15〜19歳 男子',37,32]};
+const P3=[0,5,10];
+const ITEMS=[
+ {sec:'病歴（過去1週間の平均的症状）'},
+ {id:'pain',t:'腹痛',pts:P3,l:['なし','軽度：短時間で活動を制限しない','中等度/重度：連日・長く続く／活動制限／就眠後']},
+ {id:'func',t:'患者機能／全身状態',pts:P3,l:['調子よく、行動制限なし','年齢相応の行動が通常より制限されることがある','状態不良でしばしば行動制限あり']},
+ {id:'stool',t:'便（1日当たり）',pts:P3,l:['0〜1回の水様便、血が混じらない','少量の血が混じる、2回までの軟便。もしくは2〜5回の水様便','明らかな出血。もしくは6回以上の水様便。もしくは就眠後の下痢']},
+ {sec:'検査'},
+ {id:'hct',t:'ヘマトクリット（%）',kind:'hct'},
+ {id:'esr',t:'赤沈（mm/時）',pts:[0,2.5,5],l:['< 20','20〜50','> 50'],num:{ph:'赤沈',unit:'mm/時',f:v=>v<20?0:v<=50?1:2}},
+ {id:'alb',t:'アルブミン（g/dL）',pts:P3,l:['≧ 3.5','3.1〜3.4','≦ 3.0'],num:{ph:'Alb',unit:'g/dL',step:'0.1',f:v=>v>=3.5?0:v>=3.1?1:2}},
+ {sec:'診察所見'},
+ {id:'wt',t:'体重変化',pts:P3,l:['体重増加、もしくは意図しての体重の不変／減少','意図していない体重の不変、1〜9%の体重減少','10%以上の体重減少']},
+ {id:'ht',t:'身長変化',kind:'ht'},
+ {id:'abd',t:'腹部所見',pts:P3,l:['圧痛なし／腫瘤なし','圧痛あり、もしくは圧痛を伴わない腫瘤あり','圧痛あり／筋性防御あり／明らかな腫瘤あり']},
+ {id:'peri',t:'肛門周囲病変',pts:P3,l:['なし／無症候性皮垂のみ','排膿が乏しく、圧痛のない1〜2個の無痛性瘻孔がある','排膿、圧痛、もしくは膿瘍を伴う活動性瘻孔がある']},
+ {id:'extra',t:'腸管外合併症',kind:'extra'}
+];
+const HT={dx:['−1SD 未満の減少','≧ −1SD, > −2SD の減少','−2SD 以上の減少'],fu:['−1SD ≦ 成長速度','−2SD < 成長速度 < −1SD','成長速度 ≦ −2SD']};
+const EX=['この1週間で38.5℃以上の発熱が3日以上','関節炎','虹彩炎','結節性紅斑','壊疽性膿皮症'];
+const app=document.getElementById('app');
+const refs={};
+function ptsOf(it){ if(it.id==='hct') return S.scale==='print'?P3:[0,2.5,5]; if(it.id==='ht') return P3; if(it.id==='extra') return P3; return it.pts }
+function fmt(n){return Number.isInteger(n)?String(n):n.toFixed(1)}
+function optBtn(it,i,label){
+  const b=$('button','opt','<span></span><b></b>');b.type='button';
+  b.onclick=()=>{S.lv[it.id]=(S.lv[it.id]===i&&it.id!=='extra')?undefined:i;paint()};
+  return b;
+}
+function seg(items,cur,cb){const d=$('div','seg');items.forEach(([k,t])=>{const b=$('button',null,t);b.type='button';b.dataset.k=k;b.onclick=()=>cb(k);d.append(b)});d._set=k=>[...d.children].forEach(c=>c.classList.toggle('on',c.dataset.k===k));d._set(cur);return d}
+
+ITEMS.forEach(it=>{
+  if(it.sec){app.append($('h2',null,it.sec));return}
+  const card=$('div','card');const h=$('h3',null,`<span>${it.t}</span><small></small>`);card.append(h);
+  const r=refs[it.id]={h:h.querySelector('small'),btns:[],it};
+  if(it.kind==='hct'){
+    r.sexSeg=seg(Object.entries(GRP).map(([k,v])=>[k,v[0]]),S.grp,k=>{S.grp=k;paint()});card.append(r.sexSeg);
+    r.sc=seg([['print','配点 本誌（0/5/10）'],['orig','配点 原法（0/2.5/5）']],S.scale,k=>{S.scale=k;paint()});card.append(r.sc);
+  }
+  if(it.kind==='ht'){
+    r.mode=seg([['dx','診断時'],['fu','フォロー時（成長速度）']],S.hmode,k=>{S.hmode=k;paint()});card.append(r.mode);
+  }
+  const numCfg=it.kind==='hct'?{ph:'Hct',unit:'%',step:'0.1',f:v=>{const g=GRP[S.grp];return v>=g[1]?0:v>=g[2]?1:2}}:it.num;
+  if(numCfg){
+    const n=$('div','num',`値を入力すると自動選択 <input type="number" inputmode="decimal" step="${numCfg.step||'1'}" placeholder="${numCfg.ph}"> ${numCfg.unit}`);
+    const inp=n.querySelector('input');inp.oninput=()=>{const v=parseFloat(inp.value);if(isNaN(v))return;S.lv[it.id]=numCfg.f(v);paint()};
+    card.append(n);r.inp=inp;
+  }
+  if(it.kind==='extra'){
+    EX.forEach((t,i)=>{const c=$('div','chk',`<i></i><span>${t}</span>`);c.onclick=()=>{S.extra[i]=S.extra[i]?0:1;paint()};card.append(c);(r.chk=r.chk||[]).push(c)});
+    card.append($('div','note','チェック数：0個＝0点 / 1個＝5点 / 2個以上＝10点'));
+  }else{
+    const box=$('div','opts');for(let i=0;i<3;i++){const b=optBtn(it,i);box.append(b);r.btns.push(b)}card.append(box);
+  }
+  app.append(card);
+});
+app.append($('p','note','合計点による判定：寛解（0〜10）／軽症（11〜30）／中等症〜重症（>30）。ヘマトクリットの配点は本誌の表記（0/5/10）を既定とし、原法（Hyams 1991: 0/2.5/5、満点100）への切替も可能です。診療の補助用です。最終判断は臨床所見と合わせて行ってください。'));
+
+function labelsFor(it){
+  if(it.id==='hct'){const g=GRP[S.grp];return[`≧ ${g[1]}`,`${g[2]}〜${g[1]-1}`,`< ${g[2]}`]}
+  if(it.id==='ht')return HT[S.hmode];
+  return it.l;
+}
+function paint(){
+  let total=0,ans=0,N=0;
+  ITEMS.forEach(it=>{
+    if(it.sec)return;N++;const r=refs[it.id];
+    if(it.id==='hct'){r.sexSeg._set(S.grp);r.sc._set(S.scale)}
+    if(it.id==='ht')r.mode._set(S.hmode);
+    let lv;
+    if(it.kind==='extra'){const c=S.extra.reduce((a,b)=>a+b,0);lv=c>=2?2:c;S.lv.extra=lv;r.chk.forEach((e,i)=>{e.classList.toggle('on',!!S.extra[i]);e.querySelector('i').textContent=S.extra[i]?'✓':''})}
+    else lv=S.lv[it.id];
+    const pts=ptsOf(it),labs=it.kind==='extra'?null:labelsFor(it);
+    if(r.btns.length)r.btns.forEach((b,i)=>{b.querySelector('span').textContent=labs[i];b.querySelector('b').textContent=fmt(pts[i]);b.classList.toggle('on',lv===i)});
+    if(lv!==undefined){ans++;total+=pts[lv];r.h.textContent=fmt(pts[lv])+' 点'}else r.h.textContent='';
+    if(it.kind==='extra')r.h.textContent=fmt(pts[lv])+' 点';
+  });
+  const t=document.getElementById('tot');t.innerHTML=fmt(total)+'<small> 点</small>';
+  const s=document.getElementById('sev');
+  const cls=total<=10?0:total<=30?1:2;
+  s.textContent=['寛解','軽症','中等症／重症'][cls];s.className='lv'+cls;t.className='lv'+cls;
+  document.getElementById('prog').textContent=`入力済み ${ans}/${N} 項目`+(ans<N?'（未入力は0点扱い）':'');
+}
+document.getElementById('rst').onclick=()=>{S.lv={};S.extra=[0,0,0,0,0];Object.values(refs).forEach(r=>{if(r.inp)r.inp.value=''});paint();scrollTo({top:0})};
+paint();
+</script>
+</body>
+</html>
